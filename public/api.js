@@ -13,8 +13,9 @@
       throw e;
     } finally { clearTimeout(t); }
   }
+  let catalog = null;
   window.DRAP_API = {
-    catalog: () => request("/api/catalog", {}, 4000),
+    catalog: () => (catalog ||= request("/api/catalog", {}, 4000).catch((e) => { catalog = null; throw e; })),
     sendLead: (lead) => request("/api/leads", { method: "POST", body: JSON.stringify(lead) }),
   };
 })();

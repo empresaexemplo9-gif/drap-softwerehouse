@@ -27,6 +27,8 @@ async function model(req, res, id) {
   }, { email: s.contact_email, whatsapp: s.contact_whatsapp, hours: s.contact_hours }), preview: true, model: true });
 }
 
+const spToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }); // AAAA-MM-DD
+
 const PUBLISHED = ["enviada", "visualizada", "aceita", "recusada"];
 
 async function load(req) {
@@ -47,7 +49,9 @@ export default handler(["GET", "POST"], async (req, res) => {
     return send(res, 202, { pending: true, number: p.number, client: { name: p.client_name } });
 
   if (req.method === "GET") {
-    if (!admin) {
+    // a página de depoimento também lê a proposta, mas não é uma visualização dela
+    const counts = new URL(req.url, "http://x").searchParams.get("via") !== "depoimento";
+    if (!admin && counts) {
       await query(`update proposals set view_count = view_count + 1, viewed_at = coalesce(viewed_at, now()),
                      status = case when status = 'enviada' then 'visualizada' else status end where id = $1`, [p.id]);
       if (p.status === "enviada") p.status = "visualizada";
@@ -77,7 +81,8 @@ export default handler(["GET", "POST"], async (req, res) => {
     return send(res, 201, { ok: true });
   }
   if (["aceita", "recusada"].includes(p.status)) throw httpError(409, "Esta proposta já foi respondida.");
-  if (new Date(p.valid_until) < new Date(new Date().toISOString().slice(0, 10))) throw httpError(410, "Esta proposta expirou. Fale com a gente para atualizá-la.");
+  // validade vale até o fim do dia no horário de Brasília (o mesmo critério da página da proposta)
+  if (String(p.valid_until).slice(0, 10) < spToday()) throw httpError(410, "Esta proposta expirou. Fale com a gente para atualizá-la.");
   if (b.action === "accept") {
     const optional = new Set(p.items.filter((i) => i.kind === "module").map((i) => i.key));
     const chosen = [...new Set((Array.isArray(b.modules) ? b.modules : []).map(String))].filter((k) => optional.has(k));

@@ -55,5 +55,8 @@
     document.body.append(a);
   };
   // usa o número salvo no painel (Configurações → WhatsApp)
-  fetch("/api/catalog").then((r) => (r.ok ? r.json() : null)).then((d) => draw(d?.settings?.contact_whatsapp)).catch(() => {});
+  // (reaproveita o pedido do catálogo da página, quando ela carrega api.js depois deste arquivo)
+  const load = () => (window.DRAP_API?.catalog() || fetch("/api/catalog").then((r) => (r.ok ? r.json() : null)))
+    .then((d) => draw(d?.settings?.contact_whatsapp)).catch(() => {});
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", load, { once: true }) : load();
 })();
