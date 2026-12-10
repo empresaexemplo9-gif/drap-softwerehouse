@@ -5,7 +5,9 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const icon = (n, cls) => window.DRAP_ICON(n, cls);
   const brl = (n) => "R$ " + Math.round(Number(n) || 0).toLocaleString("pt-BR");
-  const date = (d) => new Date(String(d).slice(0, 10) + "T12:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+  // "AAAA-MM-DD" (validade) é uma data de calendário; um instante (aceite) é mostrado no horário de Brasília
+  const date = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? new Date(d + "T12:00:00-03:00") : new Date(d))
+    .toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric", timeZone: "America/Sao_Paulo" });
   const MARK = '<svg viewBox="0 0 778 781" aria-hidden="true"><path d="M0 0H533L212 781H0Z"/><path d="M581 2C601 2 777 60 777 290V480C777 675 652 781 512 781H219Z"/></svg>';
   const main = $("#pp");
   let toastT;
@@ -77,7 +79,7 @@
 
   /* ---------- estado e totais (mesma regra do servidor) ---------- */
   const decided = ["aceita", "recusada"].includes(P.status);
-  const expired = new Date(P.valid_until + "T23:59:59") < new Date();
+  const expired = new Date(String(P.valid_until).slice(0, 10) + "T23:59:59-03:00") < new Date(); // mesmo critério do servidor (Brasília)
   const chosen = new Set(decided && P.accepted_keys ? P.accepted_keys : P.items.filter((i) => i.kind === "module" && i.selected).map((i) => i.key));
   const core = P.items.filter((i) => i.kind === "core");
   const mods = P.items.filter((i) => i.kind === "module");

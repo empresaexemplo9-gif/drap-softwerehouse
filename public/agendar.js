@@ -164,6 +164,7 @@
         status("✕ " + (d.error || "Horário indisponível."), true);
         const fresh = await (await fetch(`/api/meetings${proposalToken ? `?proposta=${encodeURIComponent(proposalToken)}` : ""}`)).json();
         days.splice(0, days.length, ...(fresh.days || []));
+        day = null; slot = null; $("#ag-times").innerHTML = ""; $("#ag-empty").hidden = days.length > 0; summary();
         $("#ag-days").innerHTML = days.map((dd, i) => `<button type="button" class="ag-day" role="tab" data-i="${i}" aria-selected="false"><small>${WEEK[dd.weekday].slice(0, 3)}</small><b>${fmtDay(dd.date)}</b><span class="mono">${dd.slots.length} horários</span></button>`).join("");
         if (days.length) pickDay(0);
         return;

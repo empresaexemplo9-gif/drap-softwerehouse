@@ -57,7 +57,7 @@ async function meetings(req, res, id) {
     add("starts_at", new Date(b.starts_at).toISOString());
   }
   if (!sets.length) throw httpError(400, "Nada para alterar.");
-  const nextStatus = b.status || cur.status, nextLink = "meet_link" in b ? b.meet_link : cur.meet_link;
+  const nextStatus = b.status || cur.status, nextLink = "meet_link" in b ? String(b.meet_link || "").trim() : cur.meet_link;
   if (nextStatus === "confirmada" && cur.mode === "online" && !nextLink)
     throw httpError(400, "Para confirmar uma reunião online, informe o link da videochamada.");
   vals.push(id);
@@ -116,10 +116,12 @@ async function testimonials(req, res, id) {
   const f = testimonialFields(await readJson(req, 8_000), true);
   const cols = Object.keys(f);
   if (!cols.length) throw httpError(400, "Nada para alterar.");
+  const { rows: [cur] } = await query("select published, consent from testimonials where id = $1", [id]);
+  if (!cur) throw httpError(404, "Depoimento não encontrado.");
+  if ((f.published ?? cur.published) && !(f.consent ?? cur.consent)) throw httpError(400, "Só publique com a autorização do cliente.");
   const { rows: [t] } = await query(
     `update testimonials set ${cols.map((c, i) => `${c} = $${i + 1}`).join(", ")} where id = $${cols.length + 1} returning *`, [...Object.values(f), id]);
   if (!t) throw httpError(404, "Depoimento não encontrado.");
-  if (t.published && !t.consent) throw httpError(400, "Só publique com a autorização do cliente.");
   send(res, 200, t);
 }
 
@@ -131,11 +133,23 @@ export default handler(["GET", "PUT", "POST", "PATCH", "DELETE"], async (req, re
   if (!["GET", "PUT"].includes(req.method)) throw httpError(405, "Método não permitido.");
   if (req.method === "PUT") {
     const b = await readJson(req, 4_000);
+    const next = {};
     for (const k of KEYS) if (k in b) {
       const v = String(b[k] ?? "").trim();
       if ((k !== "meeting_lunch" && !v) || v.length > 500) throw httpError(400, `Valor inválido para ${k}.`);
       if (VALID[k] && !VALID[k].test(v)) throw httpError(400, `Valor inválido para ${k}.`);
       if (k === "proposal_auto_send" && !["sim", "nao"].includes(v)) throw httpError(400, "Use sim ou nao.");
+      next[k] = v;
+    }
+    // Agenda coerente: valida tudo antes de gravar qualquer chave
+    if (["meeting_start", "meeting_end", "meeting_lunch"].some((k) => k in next)) {
+      const { rows } = await query("select key, value from site_settings where key in ('meeting_start', 'meeting_end', 'meeting_lunch')");
+      const cur = { meeting_start: "09:00", meeting_end: "18:00", meeting_lunch: "", ...Object.fromEntries(rows.map((r) => [r.key, r.value])), ...next };
+      if (cur.meeting_start >= cur.meeting_end) throw httpError(400, "O horário de início da agenda precisa ser antes do horário de fim.");
+      const [l1, l2] = cur.meeting_lunch ? cur.meeting_lunch.split("-") : [];
+      if (l1 && (l1 >= l2 || l1 < cur.meeting_start || l2 > cur.meeting_end)) throw httpError(400, "O intervalo precisa começar antes de terminar e ficar dentro do horário da agenda.");
+    }
+    for (const [k, v] of Object.entries(next)) {
       await query(`insert into site_settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value`, [k, v]);
     }
   }

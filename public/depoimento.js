@@ -12,7 +12,7 @@
 
   if (!token) { form.innerHTML = "<h1 class='section__title'>Link incompleto</h1><p class='section__lead'>Confira se o endereço foi copiado inteiro.</p>"; return; }
   try {
-    const r = await fetch(`/api/proposals?token=${encodeURIComponent(token)}`);
+    const r = await fetch(`/api/proposals?token=${encodeURIComponent(token)}&via=depoimento`);
     const p = await r.json();
     if (r.ok) {
       $("#dp-name").value = p.client?.name || "";
