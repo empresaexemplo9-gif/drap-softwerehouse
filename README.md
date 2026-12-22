@@ -55,6 +55,8 @@ vercel.json             build, URLs limpas e cabeçalhos de segurança (CSP)
    | `ADMIN_PASSWORD` | senha forte (16+ caracteres) |
    | `SESSION_SECRET` | texto aleatório com 32+ caracteres |
 
+   Opcional, para mandar cada lead ao CRM da DRAP (Núcleo): `CRM_URL` (endereço do Núcleo) e `CRM_TOKEN` (o mesmo valor de `LEADS_INTAKE_TOKEN` no Núcleo). O envio é de servidor para servidor (`lib/crm.js`), depois que o lead já está gravado aqui; se o CRM não responder, o erro fica no lead e o botão **Enviar ao CRM** do painel reenvia (também serve para os leads antigos). A empresa que recebe os leads é definida no Núcleo, não aqui.
+
    Opcional, para enviar propostas por e-mail: `RESEND_API_KEY` e `MAIL_FROM` (crie a conta em resend.com e verifique o domínio do remetente). `MAIL_TEAM` recebe o aviso de cada questionário novo (padrão: e-mail de contato do site).
 
    Para gerar o `SESSION_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`, ou use qualquer gerador de senhas.
