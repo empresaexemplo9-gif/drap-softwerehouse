@@ -3,6 +3,7 @@ import { query } from "../lib/db.js";
 import { handler, send, readJson, httpError, clientIpHash } from "../lib/http.js";
 import { forwardContact } from "../lib/forward.js";
 import { settings, siteUrl } from "../lib/proposals.js";
+import { syncLead, crmConfigured } from "../lib/crm.js";
 
 const str = (v, max) => {
   if (v == null) return null;
@@ -32,6 +33,9 @@ export default handler(["POST"], async (req, res) => {
        from leads where created_at > now() - interval '10 minutes' and (email = $1 or ip_hash = $2)`, [lead.email, ip]);
   if (rows[0].by_email >= 5 || rows[0].by_ip >= 20) throw httpError(429, "Muitas solicitações. Tente novamente em alguns minutos.");
 
+  // Confere o esquema antes de gravar (se faltar coluna, o handler migra e repete sem duplicar o lead)
+  if (crmConfigured()) await query("select crm_synced_at from leads limit 0");
+
   if (lead.platform_id) {
     const p = await query("select 1 from platforms where id = $1 and active", [lead.platform_id]);
     if (!p.rowCount) { lead.interest = lead.interest || lead.platform_id; lead.platform_id = null; }
@@ -40,6 +44,9 @@ export default handler(["POST"], async (req, res) => {
     `insert into leads (name, email, phone, company, platform_id, interest, message, source, ip_hash)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
     [lead.name, lead.email, lead.phone, lead.company, lead.platform_id, lead.interest, lead.message, lead.source, ip]);
+
+  // Manda para o CRM ao mesmo tempo que o e-mail (não lança: o resultado fica gravado no lead).
+  const crm = syncLead(saved.id);
 
   // Encaminha para o e-mail da DRAP (responder = e-mail do cliente). O lead já está salvo:
   // se o envio falhar, ele continua no painel para a equipe responder de lá.
@@ -51,5 +58,6 @@ export default handler(["POST"], async (req, res) => {
   if (!fw.ok) console.error("contato: encaminhamento falhou", fw.via, fw.detail);
   await query("update leads set forwarded_via = $2, forwarded_at = $3, forward_error = $4 where id = $1",
     [saved.id, fw.via, fw.ok ? new Date() : null, fw.ok ? null : (fw.detail || null)]).catch(() => {});
+  await crm;
   send(res, 201, { ok: true });
 });

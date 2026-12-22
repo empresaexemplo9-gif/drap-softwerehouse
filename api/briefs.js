@@ -9,6 +9,7 @@ import { handler, send, readJson, httpError, clientIpHash } from "../lib/http.js
 import { publicCatalog, normalizeBrief, estimate, introFor, PROJECT_TYPES } from "../lib/pricing.js";
 import { newToken, DEFAULT_TERMS, settings, deliverProposal, notifyTeam, proposalUrl } from "../lib/proposals.js";
 import { mailConfigured } from "../lib/mail.js";
+import { syncLead, crmConfigured } from "../lib/crm.js";
 import { platformForm, platformEstimate, PLATFORM_TERMS } from "../lib/platform-plans.js";
 
 async function activePlatform(id) {
@@ -56,6 +57,7 @@ export default handler(["GET", "POST"], async (req, res) => {
 
   // Confere o esquema antes de gravar qualquer coisa (se faltar coluna, o handler migra e repete sem duplicar o lead)
   await query("select platform_id, platform from proposals limit 0");
+  if (crmConfigured()) await query("select crm_synced_at from leads limit 0");
 
   // Limite anti-spam: 3 por e-mail e 10 por IP a cada hora
   const ip = clientIpHash(req);
@@ -86,6 +88,9 @@ export default handler(["GET", "POST"], async (req, res) => {
      (pl ? est.intro : introFor(brief, client.company)).slice(0, 4000), JSON.stringify(est.items), est.weeks,
      pl ? PLATFORM_TERMS : DEFAULT_TERMS, ip, pl?.id || null, pl ? JSON.stringify(est.platform) : null]);
 
+  // Manda o lead para o CRM enquanto os e-mails saem (não lança: o resultado fica gravado no lead)
+  const crm = syncLead(lead.id, { extra: `Pediu proposta nº ${p.number}: ${p.title}` });
+
   // E-mails não podem derrubar o pedido: a proposta já está gravada
   let emailed = false;
   if (mailConfigured()) {
@@ -93,6 +98,7 @@ export default handler(["GET", "POST"], async (req, res) => {
     await notifyTeam(req, p, s).catch((e) => console.error(e.message));
   }
   if (auto && !emailed) await query("update proposals set sent_at = now() where id = $1", [p.id]);
+  await crm;
 
   send(res, 201, {
     ok: true, number: p.number, status: p.status, complexity: p.complexity, emailed,

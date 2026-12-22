@@ -5,6 +5,7 @@
 import { query } from "../lib/db.js";
 import { handler, send, readJson, httpError, clientIpHash } from "../lib/http.js";
 import { newToken, siteUrl, settings } from "../lib/proposals.js";
+import { syncLead, pushEntry, crmConfigured } from "../lib/crm.js";
 import { meetingConfig, freeSlots, isFreeSlot, ics, mailMeeting, fmtWhen, whereText } from "../lib/meetings.js";
 
 const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
@@ -74,8 +75,10 @@ export default handler(["GET", "POST"], async (req, res) => {
        from meetings where created_at > now() - interval '1 hour' and status <> 'cancelada' and (email = $1 or ip_hash = $2)`, [m.email, ip]);
   if (lim.by_email >= 3 || lim.by_ip >= 8) throw httpError(429, "Recebemos vários pedidos seguidos. Fale com a gente pelo WhatsApp.");
 
+  if (crmConfigured()) await query("select crm_synced_at from leads limit 0"); // esquema conferido antes de gravar
+
   // liga à proposta (fase de negociação) ou cria um lead novo
-  let proposalId = null, leadId = null, platformId = /^[a-z0-9-]{2,40}$/.test(b.platform_id || "") ? b.platform_id : null;
+  let proposalId = null, leadId = null, newLead = false, platformId = /^[a-z0-9-]{2,40}$/.test(b.platform_id || "") ? b.platform_id : null;
   if (TOKEN.test(b.proposal_token || "")) {
     const { rows: [p] } = await query("select id, lead_id, platform_id from proposals where token = $1", [b.proposal_token]);
     if (p) { proposalId = p.id; leadId = p.lead_id; platformId = p.platform_id || platformId; }
@@ -89,7 +92,7 @@ export default handler(["GET", "POST"], async (req, res) => {
       `insert into leads (name, email, phone, company, platform_id, interest, message, source, ip_hash, status)
        values ($1, $2, $3, $4, $5, 'reuniao', $6, $7, $8, 'em_contato') returning id`,
       [m.name, m.email, m.phone, m.company, platformId, m.notes, `agendamento${m.source ? " · " + m.source : ""}`.slice(0, 200), ip]);
-    leadId = l.id;
+    leadId = l.id; newLead = true;
   } else {
     await query("update leads set status = 'em_contato' where id = $1 and status = 'novo'", [leadId]);
   }
@@ -104,7 +107,13 @@ export default handler(["GET", "POST"], async (req, res) => {
     if (e.code === "23505") throw httpError(409, "Alguém acabou de reservar esse horário. Escolha outro.");
     throw e;
   }
+  // CRM: quem agendou vira lead lá; se já era lead (veio da proposta), a reunião entra como novo contato dele
+  const about = `Pediu reunião ${m.mode === "presencial" ? "presencial" : "online"} para ${fmtWhen(row.starts_at)}${m.topic ? ` · ${m.topic}` : ""}`;
+  const crm = newLead
+    ? syncLead(leadId, { extra: about })
+    : pushEntry({ externalId: `reuniao:${row.id}`, name: m.name, email: m.email, whatsapp: m.phone, company: m.company, interest: "Reunião", message: [about, m.notes].filter(Boolean).join("\n\n"), source: m.source });
   const s = await settings().catch(() => ({}));
   const emailed = await mailMeeting("solicitada", row, cfg, base, process.env.MAIL_TEAM || s.contact_email).catch((e) => (console.error(e.message), false));
+  await crm;
   send(res, 201, { ...view(row, cfg, base), emailed });
 });

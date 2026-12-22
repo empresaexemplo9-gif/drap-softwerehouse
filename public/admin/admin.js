@@ -101,6 +101,9 @@
       `<div class="adm-kpi"><small class="mono">TOTAL</small><b>${leads.length}</b></div>` +
       Object.entries(STATUS).map(([k, label]) => `<div class="adm-kpi adm-kpi--${k}"><small class="mono">${label.toUpperCase()}</small><b>${counts[k]}</b></div>`).join("");
     $("#badge-new").textContent = counts.novo || "";
+    const pending = leads.filter((l) => !l.crm_synced_at).length;
+    $("#lead-crm").hidden = !pending;
+    $("#lead-crm .btn__label").textContent = `Enviar ao CRM (${pending})`;
 
     const q = $("#lead-search").value.trim().toLowerCase();
     const f = $("#lead-filter").value;
@@ -114,6 +117,7 @@
             <a href="mailto:${esc(l.email)}">${esc(l.email)}</a>
             <a class="adm-reply" href="${replyLink(l)}">✉ Responder por e-mail</a>
             ${l.forwarded_at ? `<small class="adm-fw ok">chegou em ${esc(CONTACT())} (${esc(l.forwarded_via)})</small>` : l.forward_error ? `<small class="adm-fw err" title="${esc(l.forward_error)}">não chegou no e-mail: responda por aqui</small>` : ""}
+            ${l.crm_synced_at ? `<small class="adm-fw ok">no CRM desde ${fmtDate(l.crm_synced_at)}</small>` : l.crm_error ? `<small class="adm-fw err" title="${esc(l.crm_error)}">não chegou ao CRM: use "Enviar ao CRM"</small>` : ""}
             ${l.phone ? `<a href="https://wa.me/${digits(l.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(l.phone)}</a>` : ""}
             <button type="button" class="adm-mini" data-new-proposal>+ Proposta</button></td>
           <td>${esc(platformName(l.platform_id) || l.interest || "—")}<small class="mono">${esc(l.source || "")}</small></td>
@@ -126,6 +130,18 @@
   $("#lead-search").addEventListener("input", renderLeads);
   $("#lead-filter").addEventListener("change", renderLeads);
   $("#lead-refresh").addEventListener("click", () => loadLeads().then(() => toast("Leads atualizados")));
+
+  // Reenvia em lotes os leads que ainda não estão no CRM (os antigos e os que falharam).
+  $("#lead-crm").addEventListener("click", async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    let sent = 0, last;
+    try {
+      do { last = await call("POST", "leads", { action: "crm_sync" }); sent += last.sent; } while (last.sent && last.remaining);
+      toast(last.remaining ? `${sent} enviado(s); ${last.remaining} não chegaram ao CRM${last.lastError ? ` (${last.lastError})` : ""}` : `${sent} lead(s) enviado(s) ao CRM`);
+    } catch (err) { toast("CRM: " + err.message); }
+    btn.disabled = false;
+    await loadLeads();
+  });
 
   async function updateLead(id, patch) {
     try { await call("PATCH", `leads?id=${encodeURIComponent(id)}`, patch); }
