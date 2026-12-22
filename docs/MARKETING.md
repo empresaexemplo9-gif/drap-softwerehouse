@@ -46,7 +46,7 @@ Uma ideia por peça, um link por peça.
 Sem UTM, o lead chega como "direto" e não se sabe o que funcionou. Todo link publicado fora do site segue este modelo:
 
 ```
-https://drap-softwerehouse.vercel.app/portfolio?utm_source=CANAL&utm_medium=TIPO&utm_campaign=CAMPANHA#case-PLATAFORMA
+https://drap-software-house.vercel.app/portfolio?utm_source=CANAL&utm_medium=TIPO&utm_campaign=CAMPANHA#case-PLATAFORMA
 ```
 
 | Campo | Valores padrão (minúsculas, sem acento) |
