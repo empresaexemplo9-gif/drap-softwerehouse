@@ -6,6 +6,7 @@ import { query } from "../lib/db.js";
 import { handler, send, readJson, httpError, clientIpHash } from "../lib/http.js";
 import { newToken, siteUrl, settings } from "../lib/proposals.js";
 import { syncLead, pushEntry, crmConfigured } from "../lib/crm.js";
+import { ensureApplied } from "../lib/migrate.js";
 import { meetingConfig, freeSlots, isFreeSlot, ics, mailMeeting, fmtWhen, whereText } from "../lib/meetings.js";
 
 const TOKEN = /^[A-Za-z0-9_-]{24,64}$/;
@@ -59,7 +60,8 @@ export default handler(["GET", "POST"], async (req, res) => {
     address: str(b.address, 300), topic: str(b.topic, 120), notes: str(b.notes, 1500), source: str(b.source, 200),
   };
   if (!m.name || m.name.length < 2) throw httpError(400, "Informe seu nome.");
-  if (!m.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) throw httpError(400, "Informe um e-mail válido.");
+  // O WhatsApp é obrigatório (a confirmação vai por ele); o e-mail é opcional
+  if (m.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m.email)) throw httpError(400, "Informe um e-mail válido.");
   if (!m.phone) throw httpError(400, "Informe um WhatsApp ou telefone para a confirmação.");
   if (m.mode === "online") { m.place = null; m.address = null; }
   if (m.mode === "presencial" && m.place === "cliente" && (!m.address || m.address.length < 8)) throw httpError(400, "Informe o endereço da sua empresa.");
@@ -71,11 +73,12 @@ export default handler(["GET", "POST"], async (req, res) => {
 
   const ip = clientIpHash(req);
   const { rows: [lim] } = await query(
-    `select count(*) filter (where email = $1)::int as by_email, count(*) filter (where ip_hash = $2)::int as by_ip
-       from meetings where created_at > now() - interval '1 hour' and status <> 'cancelada' and (email = $1 or ip_hash = $2)`, [m.email, ip]);
+    `select count(*) filter (where email = $1 or phone = $3)::int as by_email, count(*) filter (where ip_hash = $2)::int as by_ip
+       from meetings where created_at > now() - interval '1 hour' and status <> 'cancelada' and (email = $1 or phone = $3 or ip_hash = $2)`, [m.email, ip, m.phone]);
   if (lim.by_email >= 3 || lim.by_ip >= 8) throw httpError(429, "Recebemos vários pedidos seguidos. Fale com a gente pelo WhatsApp.");
 
   if (crmConfigured()) await query("select crm_synced_at from leads limit 0"); // esquema conferido antes de gravar
+  if (!m.email) await ensureApplied("016_proposta_reuniao_sem_email.sql");
 
   // liga à proposta (fase de negociação) ou cria um lead novo
   let proposalId = null, leadId = null, newLead = false, platformId = /^[a-z0-9-]{2,40}$/.test(b.platform_id || "") ? b.platform_id : null;

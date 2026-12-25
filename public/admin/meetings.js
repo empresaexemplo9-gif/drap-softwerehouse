@@ -31,7 +31,7 @@
           <span class="adm-pstat adm-pstat--${m.status === "solicitada" ? "em_analise" : m.status === "confirmada" ? "enviada" : m.status === "realizada" ? "aceita" : "recusada"}">${LABEL[m.status]}</span></div>
         <div class="adm-mitem__who">
           <b>${esc(m.name)}${m.company ? ` · ${esc(m.company)}` : ""}</b>
-          <small><a href="mailto:${esc(m.email)}">${esc(m.email)}</a>${m.phone ? ` · <a href="https://wa.me/${digits(m.phone).length <= 11 ? "55" : ""}${digits(m.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(m.phone)}</a>` : ""}</small>
+          <small>${m.email ? `<a href="mailto:${esc(m.email)}">${esc(m.email)}</a>` : "sem e-mail"}${m.phone ? ` · <a href="https://wa.me/${digits(m.phone).length <= 11 ? "55" : ""}${digits(m.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(m.phone)}</a>` : ""}</small>
           <small>${m.mode === "online" ? "Online" : m.place === "cliente" ? `Presencial na empresa do cliente: ${esc(m.address)}` : "Presencial no escritório da DRAP"}
             ${m.topic ? ` · ${esc(m.topic)}` : ""}${m.proposal_number ? ` · proposta <a href="/proposta/${esc(m.proposal_token)}" target="_blank" rel="noopener">${esc(m.proposal_number)}</a>` : ""}${m.platform_name ? ` · ${esc(m.platform_name)}` : ""}</small>
           ${m.notes ? `<p class="adm-mitem__notes">“${esc(m.notes)}”</p>` : ""}

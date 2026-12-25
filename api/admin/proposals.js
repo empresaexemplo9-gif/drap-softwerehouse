@@ -9,6 +9,7 @@ import { query } from "../../lib/db.js";
 import { handler, send, readJson, httpError } from "../../lib/http.js";
 import { requireAdmin } from "../../lib/auth.js";
 import { USERS, adminCatalog, publicCatalog, estimate, normalizeBrief, totalsOf } from "../../lib/pricing.js";
+import { ensureApplied } from "../../lib/migrate.js";
 import { newToken, DEFAULT_TERMS, cleanItems, deliverProposal, proposalUrl } from "../../lib/proposals.js";
 import { mailConfigured } from "../../lib/mail.js";
 import { platformProposal, platformEstimate, planOf, PLATFORM_TERMS } from "../../lib/platform-plans.js";
@@ -38,7 +39,7 @@ export default handler(["GET", "POST", "PATCH"], async (req, res) => {
     if (id) { if (!isId(id)) throw httpError(400, "id inválido."); return send(res, 200, withUrl(req, await get(id))); }
     const { rows } = await query(
       `select id, token, number, status, complexity, score, auto, platform_id, platform->>'name' as platform_name,
-              platform->'palette'->>0 as platform_color, client_name, client_email, client_company, title,
+              platform->'palette'->>0 as platform_color, client_name, client_email, client_phone, client_company, title,
               items, discount_pct, sent_at, viewed_at, view_count, decided_at, valid_until, created_at
          from proposals order by created_at desc limit 500`);
     return send(res, 200, { proposals: rows.map((p) => withUrl(req, p)), catalog: adminCatalog(), labels: publicCatalog(), mail: mailConfigured() });
@@ -48,9 +49,11 @@ export default handler(["GET", "POST", "PATCH"], async (req, res) => {
     const b = await readJson(req, 8_000);
     const name = String(b.client_name || "").trim(), email = String(b.client_email || "").trim().toLowerCase();
     if (name.length < 2) throw httpError(400, "Informe o nome do cliente.");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw httpError(400, "Informe um e-mail válido.");
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw httpError(400, "Informe um e-mail válido.");
     const company = String(b.client_company || "").trim().slice(0, 120) || null;
     const phone = String(b.client_phone || "").trim().slice(0, 40) || null;
+    if (!email && !phone) throw httpError(400, "Informe o e-mail ou o WhatsApp do cliente.");
+    if (!email) await ensureApplied("016_proposta_reuniao_sem_email.sql");
     const leadId = isId(String(b.lead_id || "")) ? b.lead_id : null;
     if (b.platform_id) {
       const users = USERS[b.users] ? b.users : "11-50";
@@ -59,7 +62,7 @@ export default handler(["GET", "POST", "PATCH"], async (req, res) => {
         `insert into proposals (token, status, complexity, client_name, client_email, client_phone, client_company, lead_id,
            title, intro, items, weeks, payment_terms, brief, platform_id, platform)
          values ($1, 'rascunho', 'simples', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning *`,
-        [newToken(), name.slice(0, 120), email, phone, company, leadId, pp.title.slice(0, 140), pp.intro.slice(0, 4000),
+        [newToken(), name.slice(0, 120), email || null, phone, company, leadId, pp.title.slice(0, 140), pp.intro.slice(0, 4000),
          JSON.stringify(pp.items), pp.weeks, PLATFORM_TERMS, JSON.stringify({ users }), b.platform_id, JSON.stringify(pp.platform)]);
       return send(res, 201, withUrl(req, p));
     }
@@ -67,7 +70,7 @@ export default handler(["GET", "POST", "PATCH"], async (req, res) => {
     const { rows: [p] } = await query(
       `insert into proposals (token, status, complexity, client_name, client_email, client_phone, client_company, lead_id, title, intro, items, payment_terms, brief)
        values ($1, 'rascunho', 'media', $2, $3, $4, $5, $6, $7, $8, $9, $10, '{}') returning *`,
-      [newToken(), name.slice(0, 120), email, phone, company, leadId,
+      [newToken(), name.slice(0, 120), email || null, phone, company, leadId,
        `Plataforma sob medida${company ? " · " + company : ""}`.slice(0, 140),
        `Preparamos esta proposta para ${company || name} com base na nossa conversa.`,
        JSON.stringify([cat.nucleo, { ...cat.nfe, selected: false }, { ...cat.banco, selected: false }]), DEFAULT_TERMS]);
@@ -114,8 +117,10 @@ export default handler(["GET", "POST", "PATCH"], async (req, res) => {
   }
   if ("client_email" in b) {
     const e = String(b.client_email || "").trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw httpError(400, "E-mail do cliente inválido.");
-    add("client_email", e);
+    if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw httpError(400, "E-mail do cliente inválido.");
+    if (!e && !String("client_phone" in b ? b.client_phone || "" : p.client_phone || "").trim()) throw httpError(400, "Informe o e-mail ou o WhatsApp do cliente.");
+    if (!e) await ensureApplied("016_proposta_reuniao_sem_email.sql");
+    add("client_email", e || null);
   }
   if ("items" in b) {
     const items = cleanItems(b.items);

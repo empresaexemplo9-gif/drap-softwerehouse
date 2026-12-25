@@ -169,7 +169,11 @@
     const f = form.elements;
     if (i === 0) {
       if (f.name.value.trim().length < 2) return [f.name, "Informe seu nome."];
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) return [f.email, "Informe um e-mail válido."];
+      // basta um meio de contato: e-mail ou WhatsApp com DDD
+      const mail = f.email.value.trim(), tel = f.phone.value.replace(/\D/g, "");
+      if (!mail && !tel) return [f.email, "Informe um e-mail ou um WhatsApp para receber a proposta."];
+      if (mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return [f.email, "Informe um e-mail válido."];
+      if (tel && (tel.length < 10 || tel.length > 15)) return [f.phone, "Informe o WhatsApp com DDD."];
     }
     if (i === 1 && !PF && f.description.value.trim().length < 30) return [f.description, "Descreva a ferramenta com pelo menos 30 caracteres."];
     if (i === 5 && !$("#b-consent").checked) return [$("#b-consent"), "Marque a autorização para receber a proposta."];
@@ -267,7 +271,7 @@
       <span class="sm-done__ic">${icon("clock")}</span>
       <p class="mono sm-done__k">PEDIDO ${esc(r.number || "RECEBIDO")}</p>
       <h2>Obrigado, ${first}. Recebemos o seu projeto.</h2>
-      <p>Pelo tamanho e pelas integrações, ${PF ? `a implantação do ${esc(PF.name)} na sua empresa` : "a sua plataforma"} merece uma análise da nossa equipe técnica. Vamos revisar o escopo e enviar a proposta para <b>${esc(contact.email)}</b> em até 2 dias úteis.</p>
+      <p>Pelo tamanho e pelas integrações, ${PF ? `a implantação do ${esc(PF.name)} na sua empresa` : "a sua plataforma"} merece uma análise da nossa equipe técnica. Vamos revisar o escopo e enviar a proposta ${contact.email ? `para <b>${esc(contact.email)}</b>` : `pelo WhatsApp <b>${esc(contact.phone)}</b>`} em até 2 dias úteis.</p>
       <a class="btn btn--ghost" href="/"><span class="btn__label">Voltar ao site</span></a>`;
     el.hidden = false;
     scrollTo({ top: 0, behavior: "smooth" });

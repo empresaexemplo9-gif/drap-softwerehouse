@@ -3,7 +3,7 @@
 Site de apresentação e marketing da DRAP, com:
 
 - **Home**: hero, catálogo das plataformas prontas (cards com prévia da interface, paleta e logo de cada uma), serviços, processo e contato. Tema claro (padrão) e escuro, visual vítreo.
-- **Captação de leads**: o formulário grava no banco, com validação no navegador e no servidor, campo-isca anti-robô e limite de envios (5 por e-mail ou telefone e 20 por IP a cada 10 minutos). Nos formulários de contato e de demonstração basta um meio de contato: e-mail ou WhatsApp com DDD (o questionário de proposta e o agendamento continuam pedindo e-mail).
+- **Captação de leads**: o formulário grava no banco, com validação no navegador e no servidor, campo-isca anti-robô e limite de envios (5 por e-mail ou telefone e 20 por IP a cada 10 minutos). Em todos os formulários basta um meio de contato: e-mail ou WhatsApp com DDD (no agendamento o WhatsApp é obrigatório e o e-mail é opcional). Proposta de cliente sem e-mail é enviada pelo painel com o botão "Abrir no WhatsApp".
 - **Página de cada plataforma** (`/plataformas/<id>`): clicar no card abre uma apresentação completa para o cliente: para quem é, problemas que resolve, resultados, módulos, implantação, diferenciais, segurança, “Por que comprar da DRAP”, perguntas frequentes e formulário de demonstração.
 - **Plataforma sob medida** (`/sob-medida`): questionário em 6 etapas para o cliente descrever a ferramenta (projeto, usuários, funcionalidades, módulos “agora/depois”, prazo). A plataforma calcula o orçamento pela tabela de mercado e classifica a complexidade:
   - **simples** → a proposta é publicada e enviada na hora (dá para desligar em Configurações);
