@@ -198,14 +198,18 @@ ${renderPreview(p)}
     const status = $("#form-status");
     const btn = form.querySelector('button[type="submit"]');
     const setStatus = (cls, txt) => { status.className = `form__status mono ${cls}`; status.textContent = txt; };
-    let ok = true;
-    ["name", "email"].forEach((n) => {
-      const input = form.elements[n];
-      const valid = n === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.value.trim()) : input.value.trim().length > 1;
-      input.parentElement.classList.toggle("is-invalid", !valid);
-      ok = ok && valid;
-    });
-    if (!ok) return setStatus("err", "✕ verifique nome e e-mail");
+    // Basta um meio de contato: e-mail ou WhatsApp (com DDD). O que for preenchido precisa ser válido.
+    const mail = form.elements.email.value.trim(), tel = form.elements.phone.value.replace(/\D/g, "");
+    const okName = form.elements.name.value.trim().length > 1;
+    const okMail = mail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) : tel.length > 0;
+    const okTel = tel ? tel.length >= 10 && tel.length <= 15 : mail.length > 0;
+    form.elements.name.parentElement.classList.toggle("is-invalid", !okName);
+    form.elements.email.parentElement.classList.toggle("is-invalid", !okMail);
+    form.elements.phone.parentElement.classList.toggle("is-invalid", !okTel);
+    if (!okName) return setStatus("err", "✕ informe seu nome");
+    if (!mail && !tel) return setStatus("err", "✕ informe um e-mail ou um WhatsApp para retornarmos");
+    if (!okMail) return setStatus("err", "✕ verifique o e-mail");
+    if (!okTel) return setStatus("err", "✕ informe o WhatsApp com DDD");
 
     const v = (n) => form.elements[n].value.trim() || null;
     const choice = v("platform");
@@ -231,7 +235,7 @@ ${renderPreview(p)}
     setStatus("", "› enviando…");
     try {
       await api.sendLead(lead);
-      setStatus("ok", `✓ mensagem enviada para a equipe da DRAP. Responderemos no e-mail ${lead.email} em até 24h úteis.`);
+      setStatus("ok", `✓ mensagem enviada para a equipe da DRAP. Responderemos ${lead.email ? `no e-mail ${lead.email}` : `pelo WhatsApp ${lead.phone}`} em até 24h úteis.`);
       form.reset();
     } catch (err) {
       setStatus("err", `✕ ${err.message || "não foi possível enviar. Tente novamente."}`);

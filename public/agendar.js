@@ -146,7 +146,7 @@
     const el = f.elements;
     if (!slot) return status("✕ Escolha um dia e um horário.", true);
     if (el.name.value.trim().length < 2) { el.name.focus(); return status("✕ Informe seu nome.", true); }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.email.value.trim())) { el.email.focus(); return status("✕ Informe um e-mail válido.", true); }
+    if (el.email.value.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(el.email.value.trim())) { el.email.focus(); return status("✕ Informe um e-mail válido.", true); }
     if (el.phone.value.replace(/\D/g, "").length < 10) { el.phone.focus(); return status("✕ Informe um WhatsApp com DDD.", true); }
     if (el.mode.value === "presencial" && el.place.value === "cliente" && el.address.value.trim().length < 8) { el.address.focus(); return status("✕ Informe o endereço da sua empresa.", true); }
     const btn = $("#ag-send");

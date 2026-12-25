@@ -193,7 +193,7 @@
         </div>
         <form class="form" id="pd-form" novalidate>
           <div class="field"><label for="d-name" class="mono">nome</label><input id="d-name" name="name" maxlength="120" autocomplete="name" placeholder="Seu nome" required /></div>
-          <div class="field"><label for="d-email" class="mono">email</label><input id="d-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="voce@empresa.com" required /></div>
+          <div class="field"><label for="d-email" class="mono">email</label><input id="d-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="voce@empresa.com" /></div>
           <div class="form__row">
             <div class="field"><label for="d-company" class="mono">empresa</label><input id="d-company" name="company" maxlength="120" autocomplete="organization" placeholder="Nome da empresa" /></div>
             <div class="field"><label for="d-phone" class="mono">whatsapp</label><input id="d-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="(00) 00000-0000" /></div>
@@ -201,7 +201,7 @@
           <div class="field field--hp" aria-hidden="true"><label for="d-website">website</label><input id="d-website" name="website" tabindex="-1" autocomplete="off" /></div>
           <div class="field"><label for="d-msg" class="mono">mensagem</label><textarea id="d-msg" name="message" rows="3" maxlength="2000" placeholder="Conte um pouco sobre a sua operação"></textarea></div>
           <button type="submit" class="btn btn--primary btn--block"><span class="btn__label">Quero uma demonstração do ${esc(p.name)}</span><span class="btn__icon" aria-hidden="true">→</span></button>
-          <p class="form__status mono" id="pd-status" role="status"></p>
+          <p class="form__status mono" id="pd-status" role="status">informe e-mail ou whatsapp: basta um dos dois</p>
         </form>
       </div>
     </section>
@@ -224,10 +224,18 @@
     const f = e.currentTarget, st = $("#pd-status"), btn = f.querySelector("button[type=submit]");
     const set = (c, t) => { st.className = `form__status mono ${c}`; st.textContent = t; };
     const v = (n) => f.elements[n].value.trim() || null;
-    const okName = (v("name") || "").length > 1, okMail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email") || "");
+    // Basta um meio de contato: e-mail ou WhatsApp (com DDD). O que for preenchido precisa ser válido.
+    const mail = v("email") || "", tel = (v("phone") || "").replace(/\D/g, "");
+    const okName = (v("name") || "").length > 1;
+    const okMail = mail ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) : tel.length > 0;
+    const okTel = tel ? tel.length >= 10 && tel.length <= 15 : mail.length > 0;
     f.elements.name.parentElement.classList.toggle("is-invalid", !okName);
     f.elements.email.parentElement.classList.toggle("is-invalid", !okMail);
-    if (!okName || !okMail) return set("err", "✕ verifique nome e e-mail");
+    f.elements.phone.parentElement.classList.toggle("is-invalid", !okTel);
+    if (!okName) return set("err", "✕ informe seu nome");
+    if (!mail && !tel) return set("err", "✕ informe um e-mail ou um WhatsApp para retornarmos");
+    if (!okMail) return set("err", "✕ verifique o e-mail");
+    if (!okTel) return set("err", "✕ informe o WhatsApp com DDD");
     if (!online) return set("err", "✕ envio indisponível no momento. Tente novamente mais tarde.");
     btn.disabled = true; btn.classList.add("is-loading"); set("", "› enviando…");
     try {

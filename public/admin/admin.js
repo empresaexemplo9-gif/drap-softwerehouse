@@ -107,15 +107,15 @@
 
     const q = $("#lead-search").value.trim().toLowerCase();
     const f = $("#lead-filter").value;
-    const rows = leads.filter((l) => (!f || l.status === f) && (!q || [l.name, l.email, l.company].some((x) => (x || "").toLowerCase().includes(q))));
+    const rows = leads.filter((l) => (!f || l.status === f) && (!q || [l.name, l.email, l.phone, l.company].some((x) => (x || "").toLowerCase().includes(q))));
     $("#lead-table").innerHTML = `
       <thead><tr><th>Recebido</th><th>Contato</th><th>Interesse</th><th>Mensagem</th><th>Status</th><th>Notas internas</th></tr></thead>
       <tbody>${rows.length ? rows.map((l) => `
         <tr data-id="${l.id}" data-platform="${esc(l.platform_id || "")}">
           <td class="mono adm-nowrap">${fmtDate(l.created_at)}</td>
           <td><b>${esc(l.name)}</b>${l.company ? `<small>${esc(l.company)}</small>` : ""}
-            <a href="mailto:${esc(l.email)}">${esc(l.email)}</a>
-            <a class="adm-reply" href="${replyLink(l)}">✉ Responder por e-mail</a>
+            ${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>
+            <a class="adm-reply" href="${replyLink(l)}">✉ Responder por e-mail</a>` : `<small>sem e-mail: retorne pelo WhatsApp</small>`}
             ${l.forwarded_at ? `<small class="adm-fw ok">chegou em ${esc(CONTACT())} (${esc(l.forwarded_via)})</small>` : l.forward_error ? `<small class="adm-fw err" title="${esc(l.forward_error)}">não chegou no e-mail: responda por aqui</small>` : ""}
             ${l.crm_synced_at ? `<small class="adm-fw ok">no CRM desde ${fmtDate(l.crm_synced_at)}</small>` : l.crm_error ? `<small class="adm-fw err" title="${esc(l.crm_error)}">não chegou ao CRM: use "Enviar ao CRM"</small>` : ""}
             ${l.phone ? `<a href="https://wa.me/${digits(l.phone)}" target="_blank" rel="noopener">WhatsApp ${esc(l.phone)}</a>` : ""}

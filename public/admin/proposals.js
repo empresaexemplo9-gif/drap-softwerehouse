@@ -48,13 +48,13 @@
     note.innerHTML = "Envio por e-mail desativado: cadastre <code>RESEND_API_KEY</code> e <code>MAIL_FROM</code> na Vercel. Enquanto isso, use “Copiar link” ou “Abrir no meu e-mail”.";
 
     const q = $("#pr-search").value.trim().toLowerCase(), f = $("#pr-filter").value;
-    const rows = list.filter((p) => (!f || p.status === f) && (!q || [p.client_name, p.client_company, p.client_email, p.number, p.title].some((x) => (x || "").toLowerCase().includes(q))));
+    const rows = list.filter((p) => (!f || p.status === f) && (!q || [p.client_name, p.client_company, p.client_email, p.client_phone, p.number, p.title].some((x) => (x || "").toLowerCase().includes(q))));
     $("#pr-table").innerHTML = `
       <thead><tr><th>Proposta</th><th>Cliente</th><th>Complexidade</th><th>Investimento</th><th>Status</th><th>Acompanhamento</th><th></th></tr></thead>
       <tbody>${rows.length ? rows.map((p) => { const t = totals(p.items, p.discount_pct); return `
         <tr data-id="${p.id}" class="adm-row-link">
           <td><b class="mono">${esc(p.number)}</b><small>${A().fmtDate(p.created_at)}</small></td>
-          <td><b>${esc(p.client_company || p.client_name)}</b><small>${esc(p.client_name)} · ${esc(p.client_email)}</small>
+          <td><b>${esc(p.client_company || p.client_name)}</b><small>${esc(p.client_name)} · ${esc(p.client_email || p.client_phone || "sem contato")}</small>
             ${p.platform_name ? `<span class="adm-plat" style="--c:${esc(p.platform_color)}"><i></i>${esc(p.platform_name)}</span>` : `<small>${esc(p.title)}</small>`}</td>
           <td><span class="adm-cpx adm-cpx--${p.complexity}">${CPX[p.complexity]}</span>${p.auto ? `<small>enviada automaticamente</small>` : `<small>pontuação ${p.score}</small>`}</td>
           <td class="adm-nowrap"><b>${brl(t.setup)}</b><small>${brl(t.monthly)}/mês</small></td>
@@ -83,7 +83,7 @@
         ${(A().platforms() || []).map((pl) => `<option value="${esc(pl.id)}"${pl.id === prefill.platform ? " selected" : ""}>${esc(pl.name)} · ${esc(pl.category)}</option>`).join("")}</select></label>
       <label data-users${prefill.platform ? "" : " hidden"}>Usuários<select name="users">${Object.entries(labels.users || {}).map(([k, v]) => `<option value="${k}"${k === "11-50" ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
       <label>Nome do cliente<input name="client_name" required maxlength="120" value="${esc(prefill.name)}" /></label>
-      <label>E-mail<input name="client_email" type="email" required maxlength="254" value="${esc(prefill.email)}" /></label>
+      <label>E-mail (ou WhatsApp abaixo)<input name="client_email" type="email" maxlength="254" value="${esc(prefill.email)}" /></label>
       <label>Empresa<input name="client_company" maxlength="120" value="${esc(prefill.company)}" /></label>
       <label>WhatsApp<input name="client_phone" maxlength="40" value="${esc(prefill.phone)}" /></label>
       <input type="hidden" name="lead_id" value="${esc(prefill.id)}" />
@@ -174,7 +174,7 @@
             <h3>Cliente</h3>
             <div class="adm-pform adm-pform--flat">
               <label>Nome<input name="client_name" value="${esc(p.client_name)}" maxlength="120" required /></label>
-              <label>E-mail<input name="client_email" type="email" value="${esc(p.client_email)}" maxlength="254" required /></label>
+              <label>E-mail<input name="client_email" type="email" value="${esc(p.client_email)}" maxlength="254" /></label>
               <label>Empresa<input name="client_company" value="${esc(p.client_company)}" maxlength="120" /></label>
               <label>WhatsApp<input name="client_phone" value="${esc(p.client_phone)}" maxlength="40" /></label>
             </div>
@@ -334,16 +334,22 @@
     const first = String($("#ed-form").elements.client_name.value).split(" ")[0];
     const email = $("#ed-form").elements.client_email.value;
     const subject = `Sua proposta DRAP · ${$("#ed-form").elements.title.value}`;
-    const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Olá, ${first}!\n\nSua proposta da DRAP está pronta:\n${cur.url}\n\nNela você encontra escopo, módulos opcionais, cronograma e investimento, e pode baixar o PDF.\n\nFicamos à disposição.`)}`;
+    const body = `Olá, ${first}!\n\nSua proposta da DRAP está pronta:\n${cur.url}\n\nNela você encontra escopo, módulos opcionais, cronograma e investimento, e pode baixar o PDF.\n\nFicamos à disposição.`;
+    // sem e-mail do cliente, o link segue pelo WhatsApp (o botão abre a conversa com a mensagem pronta)
+    const tel = String($("#ed-form").elements.client_phone.value).replace(/\D/g, "");
+    const mailto = email
+      ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      : `https://wa.me/${tel.length <= 11 ? "55" : ""}${tel}?text=${encodeURIComponent(body)}`;
     dlg.innerHTML = `<form class="adm-dlg" id="send-form">
       <h3>Enviar proposta</h3>
-      <p class="adm-muted">Para <b>${esc(email)}</b>. O e-mail leva a marca DRAP, o resumo do investimento e o link da proposta. As alterações não salvas serão salvas antes do envio, e o status passa para “Enviada”.</p>
-      <label>Mensagem pessoal (opcional)<textarea name="message" rows="4" maxlength="1500" placeholder="Ex.: Conforme conversamos na reunião de ontem…"></textarea></label>
-      ${mail ? "" : `<p class="adm-warn">O envio automático não está configurado (RESEND_API_KEY e MAIL_FROM). Use “Abrir no meu e-mail” para mandar o link pelo seu próprio e-mail.</p>`}
+      ${email ? `<p class="adm-muted">Para <b>${esc(email)}</b>. O e-mail leva a marca DRAP, o resumo do investimento e o link da proposta. As alterações não salvas serão salvas antes do envio, e o status passa para “Enviada”.</p>
+      <label>Mensagem pessoal (opcional)<textarea name="message" rows="4" maxlength="1500" placeholder="Ex.: Conforme conversamos na reunião de ontem…"></textarea></label>`
+      : `<p class="adm-muted">Este cliente não deixou e-mail. Envie o link pelo WhatsApp <b>${esc($("#ed-form").elements.client_phone.value)}</b>: a conversa abre com a mensagem pronta, as alterações são salvas e o status passa para “Enviada”.</p>`}
+      ${mail || !email ? "" : `<p class="adm-warn">O envio automático não está configurado (RESEND_API_KEY e MAIL_FROM). Use “Abrir no meu e-mail” para mandar o link pelo seu próprio e-mail.</p>`}
       <div class="adm-dlg__act">
         <button type="button" class="btn btn--ghost btn--sm" data-close><span class="btn__label">Cancelar</span></button>
-        <a class="btn btn--ghost btn--sm" href="${esc(mailto)}" id="send-mailto"><span class="btn__label">Abrir no meu e-mail</span></a>
-        ${mail ? `<button class="btn btn--primary btn--sm"><span class="btn__label">Enviar agora</span><span class="btn__icon" aria-hidden="true">✉</span></button>` : ""}
+        <a class="btn ${email ? "btn--ghost" : "btn--primary"} btn--sm" href="${esc(mailto)}" id="send-mailto"${email ? "" : ` target="_blank" rel="noopener"`}><span class="btn__label">${email ? "Abrir no meu e-mail" : "Abrir no WhatsApp"}</span></a>
+        ${mail && email ? `<button class="btn btn--primary btn--sm"><span class="btn__label">Enviar agora</span><span class="btn__icon" aria-hidden="true">✉</span></button>` : ""}
       </div></form>`;
     dlg.showModal();
     $("#send-mailto").addEventListener("click", async () => {
